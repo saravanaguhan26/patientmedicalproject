@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS appointments (
     doctor_id UUID REFERENCES doctors(id) ON DELETE CASCADE,
     date DATE NOT NULL,
     time VARCHAR(10) NOT NULL,
-    status VARCHAR(20) CHECK (status IN ('pending', 'approved', 'rejected')) DEFAULT 'pending',
+    status VARCHAR(20) CHECK (status IN ('Pending', 'Confirmed', 'Completed', 'Cancelled')) DEFAULT 'Pending',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 

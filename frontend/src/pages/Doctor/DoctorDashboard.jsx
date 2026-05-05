@@ -9,6 +9,14 @@ const DoctorDashboard = () => {
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
   
+  // Patient History state
+  const [patientHistory, setPatientHistory] = useState([]);
+  const [historySearchId, setHistorySearchId] = useState('');
+  const [editingRecordId, setEditingRecordId] = useState(null);
+  const [editDiagnosis, setEditDiagnosis] = useState('');
+  const [editPrescription, setEditPrescription] = useState('');
+  const [editNotes, setEditNotes] = useState('');
+  
   // Medical Record Form
   const [selectedPatientId, setSelectedPatientId] = useState(null);
   const [selectedAppointmentId, setSelectedAppointmentId] = useState(null);
@@ -42,6 +50,18 @@ const DoctorDashboard = () => {
     }
   };
 
+  const fetchPatientHistory = async (e) => {
+    e.preventDefault();
+    if(!historySearchId) return;
+    try {
+      const res = await axios.get(`/doctor/patients/${historySearchId}/history`);
+      setPatientHistory(res.data);
+    } catch (err) {
+      console.error(err);
+      alert('Failed to fetch patient history or patient not found.');
+    }
+  };
+
   const handleCreateRecord = async (e) => {
     e.preventDefault();
     setRecordMsg('');
@@ -67,6 +87,25 @@ const DoctorDashboard = () => {
     }
   };
 
+  const handleEditRecord = async (e, id) => {
+    e.preventDefault();
+    try {
+      await axios.put(`/doctor/medical-records/${id}`, {
+        diagnosis: editDiagnosis,
+        prescription: editPrescription,
+        notes: editNotes
+      });
+      setEditingRecordId(null);
+      fetchPatientHistory({ preventDefault: () => {} });
+    } catch (err) {
+      console.error(err);
+      alert('Failed to update medical record. Ensure you are the author.');
+    }
+  };
+
+  // Get unique patients for dropdowns
+  const uniquePatients = Array.from(new Map(appointments.map(app => [app.patient_id, app])).values());
+
   return (
     <div className="dashboard-layout fade-in">
       <aside className="dashboard-sidebar">
@@ -79,6 +118,9 @@ const DoctorDashboard = () => {
           </button>
           <button className={`sidebar-link w-100 ${activeTab === 'records' ? 'active' : ''}`} style={{ width: '100%', border: 'none', background: activeTab === 'records' ? '' : 'transparent', textAlign: 'left' }} onClick={() => setActiveTab('records')}>
             <Activity size={18} /> Write Record
+          </button>
+          <button className={`sidebar-link w-100 ${activeTab === 'history' ? 'active' : ''}`} style={{ width: '100%', border: 'none', background: activeTab === 'history' ? '' : 'transparent', textAlign: 'left' }} onClick={() => setActiveTab('history')}>
+            <FileText size={18} /> Patient History
           </button>
         </div>
         <div style={{ padding: '16px', borderTop: '1px solid var(--border-color)' }}>
@@ -114,19 +156,25 @@ const DoctorDashboard = () => {
                         </div>
                       </div>
                       <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                        {app.status === 'pending' ? (
+                        {app.status === 'Pending' ? (
                           <>
-                            <button className="btn" style={{ background: '#D1FAE5', color: '#065F46' }} onClick={() => handleUpdateStatus(app.id, 'approved')}>Approve</button>
-                            <button className="btn" style={{ background: '#FEE2E2', color: '#991B1B' }} onClick={() => handleUpdateStatus(app.id, 'rejected')}>Reject</button>
+                            <button className="btn" style={{ background: '#D1FAE5', color: '#065F46' }} onClick={() => handleUpdateStatus(app.id, 'Confirmed')}>Approve</button>
+                            <button className="btn" style={{ background: '#FEE2E2', color: '#991B1B' }} onClick={() => handleUpdateStatus(app.id, 'Cancelled')}>Reject</button>
+                          </>
+                        ) : app.status === 'Confirmed' ? (
+                          <>
+                            <span className="badge badge-success">CONFIRMED</span>
+                            <button className="btn" style={{ background: '#DBEAFE', color: '#1E40AF' }} onClick={() => handleUpdateStatus(app.id, 'Completed')}>Mark Completed</button>
                           </>
                         ) : (
-                          <span className={`badge ${app.status === 'approved' ? 'badge-success' : 'badge-danger'}`}>{app.status.toUpperCase()}</span>
+                          <span className={`badge ${app.status === 'Completed' ? 'badge-primary' : 'badge-danger'}`}>{app.status.toUpperCase()}</span>
                         )}
-                        {app.status === 'approved' && (
+                        {(app.status === 'Confirmed' || app.status === 'Completed') && (
                           <button className="btn btn-primary" onClick={() => { setActiveTab('records'); setSelectedPatientId(app.patient_id); setSelectedAppointmentId(app.id); }}>
                             <FileText size={16} /> Add Record
                           </button>
                         )}
+                        <button className="btn btn-secondary" onClick={() => { setActiveTab('history'); setHistorySearchId(app.patient_id); fetchPatientHistory({preventDefault: () => {}}); }}>History</button>
                       </div>
                     </div>
                   ))}
@@ -161,6 +209,60 @@ const DoctorDashboard = () => {
                   </button>
                   {!selectedPatientId && <p style={{ color: 'var(--error)', fontSize: '0.85rem', marginTop: '8px', textAlign: 'center' }}>Please select a patient from your approved appointments first.</p>}
                 </form>
+              </div>
+            )}
+
+            {activeTab === 'history' && (
+              <div className="card">
+                <h3>Patient Historical Records</h3>
+                <form onSubmit={fetchPatientHistory} style={{ display: 'flex', gap: '12px', marginTop: '20px', marginBottom: '20px' }}>
+                  <select className="form-select" value={historySearchId} onChange={(e) => setHistorySearchId(e.target.value)} required style={{ maxWidth: '300px' }}>
+                    <option value="" disabled>Select a Patient</option>
+                    {uniquePatients.map(p => (
+                      <option key={p.patient_id} value={p.patient_id}>{p.patient_name}</option>
+                    ))}
+                  </select>
+                  <button type="submit" className="btn btn-primary">Search</button>
+                </form>
+
+                {patientHistory.length === 0 ? <p>No history found or search pending.</p> : patientHistory.map(record => (
+                  <React.Fragment key={record.id}>
+                  <div style={{ padding: '20px', border: '1px solid var(--border-color)', borderRadius: '8px', marginBottom: '16px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px' }}>
+                      <div style={{ fontWeight: 600 }}>Recorded by: Dr. {record.doctor_name} ({record.specialization})</div>
+                      <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+                        <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>{new Date(record.created_at).toLocaleDateString()}</span>
+                        {record.doctor_name === user.name && (
+                          <button className="btn btn-secondary" style={{ padding: '4px 8px', fontSize: '0.8rem' }} onClick={() => { setEditingRecordId(record.id); setEditDiagnosis(record.diagnosis); setEditPrescription(record.prescription || ''); setEditNotes(record.notes || ''); }}>Edit</button>
+                        )}
+                      </div>
+                    </div>
+                    <div style={{ marginBottom: '8px' }}><strong>Diagnosis:</strong> {record.diagnosis}</div>
+                    <div style={{ marginBottom: '8px' }}><strong>Prescription:</strong> {record.prescription || 'N/A'}</div>
+                    <div style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}><strong>Notes:</strong> {record.notes || 'None'}</div>
+                  </div>
+                  {editingRecordId === record.id && (
+                    <form onSubmit={(e) => handleEditRecord(e, record.id)} style={{ padding: '16px', background: '#F9FAFB', border: '1px solid var(--border-color)', borderRadius: '8px', marginBottom: '16px', marginTop: '-8px' }}>
+                        <div className="form-group">
+                          <label className="form-label" style={{ fontSize: '0.85rem' }}>Diagnosis</label>
+                          <textarea className="form-textarea" rows="2" value={editDiagnosis} onChange={(e) => setEditDiagnosis(e.target.value)} required></textarea>
+                        </div>
+                        <div className="form-group">
+                          <label className="form-label" style={{ fontSize: '0.85rem' }}>Prescription</label>
+                          <textarea className="form-textarea" rows="2" value={editPrescription} onChange={(e) => setEditPrescription(e.target.value)}></textarea>
+                        </div>
+                        <div className="form-group">
+                          <label className="form-label" style={{ fontSize: '0.85rem' }}>Notes</label>
+                          <textarea className="form-textarea" rows="2" value={editNotes} onChange={(e) => setEditNotes(e.target.value)}></textarea>
+                        </div>
+                        <div style={{ display: 'flex', gap: '8px' }}>
+                          <button type="submit" className="btn btn-primary" style={{ padding: '6px 12px', fontSize: '0.85rem' }}>Save Changes</button>
+                          <button type="button" className="btn btn-secondary" style={{ padding: '6px 12px', fontSize: '0.85rem' }} onClick={() => setEditingRecordId(null)}>Cancel</button>
+                        </div>
+                    </form>
+                  )}
+                  </React.Fragment>
+                ))}
               </div>
             )}
           </>

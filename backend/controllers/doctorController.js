@@ -86,3 +86,29 @@ exports.addMedicalRecord = async (req, res) => {
     res.status(500).json({ error: 'Server error' });
   }
 };
+
+exports.editMedicalRecord = async (req, res) => {
+  const { id } = req.params;
+  const { diagnosis, prescription, notes } = req.body;
+  const user_id = req.user.id;
+
+  try {
+    const dRes = await db.query('SELECT id FROM doctors WHERE user_id = $1', [user_id]);
+    if (dRes.rows.length === 0) return res.status(404).json({ error: 'Doctor not found' });
+    const doctor_id = dRes.rows[0].id;
+
+    const result = await db.query(
+      'UPDATE medical_records SET diagnosis = $1, prescription = $2, notes = $3 WHERE id = $4 AND doctor_id = $5 RETURNING *',
+      [diagnosis, prescription, notes, id, doctor_id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Record not found or unauthorized' });
+    }
+
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Server error' });
+  }
+};

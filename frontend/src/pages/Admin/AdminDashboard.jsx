@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import axios from '../../utils/axios';
-import { HeartPulse, Users, Calendar, Activity, LogOut, BarChart3, FileText, Clock } from 'lucide-react';
+import { HeartPulse, Users, Calendar, Activity, LogOut, BarChart3, FileText, Clock, Download } from 'lucide-react';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import jsPDF from 'jspdf';
 
 const AdminDashboard = () => {
   const { user, logout } = useAuth();
@@ -38,6 +40,46 @@ const AdminDashboard = () => {
   useEffect(() => {
     fetchData();
   }, [activeTab]);
+
+  const downloadPrescription = (record) => {
+    const doc = new jsPDF();
+    doc.setFontSize(22);
+    doc.setTextColor(0, 102, 204);
+    doc.text("SmartCare Hospital", 105, 20, null, null, "center");
+    doc.setFontSize(10);
+    doc.setTextColor(100);
+    doc.text("Official Medical Prescription", 105, 28, null, null, "center");
+    doc.line(20, 35, 190, 35);
+    doc.setFontSize(12);
+    doc.setTextColor(0);
+    doc.text(`Doctor: Dr. ${record.doctor_name}`, 20, 45);
+    doc.text(`Patient: ${record.patient_name}`, 120, 45);
+    doc.text(`Date: ${new Date(record.created_at).toLocaleDateString()}`, 120, 52);
+    doc.line(20, 60, 190, 60);
+    doc.setFontSize(14);
+    doc.text("Diagnosis:", 20, 75);
+    doc.setFontSize(12);
+    const splitDiag = doc.splitTextToSize(record.diagnosis, 170);
+    doc.text(splitDiag, 20, 82);
+    let currentY = 82 + (splitDiag.length * 6) + 10;
+    doc.setFontSize(14);
+    doc.text("Prescription:", 20, currentY);
+    doc.setFontSize(12);
+    const splitPresc = doc.splitTextToSize(record.prescription || 'N/A', 170);
+    doc.text(splitPresc, 20, currentY + 7);
+    currentY = currentY + 7 + (splitPresc.length * 6) + 10;
+    if (record.notes) {
+      doc.setFontSize(14);
+      doc.text("Additional Notes:", 20, currentY);
+      doc.setFontSize(12);
+      const splitNotes = doc.splitTextToSize(record.notes, 170);
+      doc.text(splitNotes, 20, currentY + 7);
+    }
+    doc.setFontSize(10);
+    doc.setTextColor(150);
+    doc.text("Digitally generated document by SmartCare System.", 105, 280, null, null, "center");
+    doc.save(`Prescription_${record.id.substring(0,8)}.pdf`);
+  };
 
   return (
     <div className="dashboard-layout fade-in">
@@ -78,28 +120,53 @@ const AdminDashboard = () => {
         ) : (
           <>
             {activeTab === 'overview' && (
-              <div className="grid grid-cols-4">
-                <div className="card" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                  <Users size={40} color="var(--primary-color)" />
-                  <h1 style={{ fontSize: '2.5rem', margin: '10px 0' }}>{stats.users || (stats.patients + stats.doctors)}</h1>
-                  <p style={{ margin: 0, fontWeight: 500 }}>Total Users</p>
+              <>
+                <div className="grid grid-cols-4">
+                  <div className="card" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                    <Users size={40} color="var(--primary-color)" />
+                    <h1 style={{ fontSize: '2.5rem', margin: '10px 0' }}>{stats.users || (stats.patients + stats.doctors)}</h1>
+                    <p style={{ margin: 0, fontWeight: 500 }}>Total Users</p>
+                  </div>
+                  <div className="card" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                    <Activity size={40} color="var(--success)" />
+                    <h1 style={{ fontSize: '2.5rem', margin: '10px 0' }}>{stats.doctors}</h1>
+                    <p style={{ margin: 0, fontWeight: 500 }}>Doctors</p>
+                  </div>
+                  <div className="card" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                    <Calendar size={40} color="var(--warning)" />
+                    <h1 style={{ fontSize: '2.5rem', margin: '10px 0' }}>{stats.totalAppointments}</h1>
+                    <p style={{ margin: 0, fontWeight: 500 }}>Appointments</p>
+                  </div>
+                  <div className="card" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                    <Clock size={40} color="var(--error)" />
+                    <h1 style={{ fontSize: '2.5rem', margin: '10px 0' }}>{stats.pendingAppointments}</h1>
+                    <p style={{ margin: 0, fontWeight: 500 }}>Pending Reqs</p>
+                  </div>
                 </div>
-                <div className="card" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                  <Activity size={40} color="var(--success)" />
-                  <h1 style={{ fontSize: '2.5rem', margin: '10px 0' }}>{stats.doctors}</h1>
-                  <p style={{ margin: 0, fontWeight: 500 }}>Doctors</p>
+
+                <div className="card" style={{ marginTop: '24px' }}>
+                  <h3 style={{ marginBottom: '20px' }}>System Overview Analytics</h3>
+                  <div style={{ width: '100%', height: 300 }}>
+                    <ResponsiveContainer>
+                      <BarChart
+                        data={[
+                          { name: 'Doctors', count: stats.doctors },
+                          { name: 'Patients', count: (stats.users || (stats.patients + stats.doctors)) - stats.doctors },
+                          { name: 'Total Appts', count: stats.totalAppointments },
+                          { name: 'Pending Appts', count: stats.pendingAppointments },
+                        ]}
+                        margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+                        <XAxis dataKey="name" />
+                        <YAxis allowDecimals={false} />
+                        <Tooltip cursor={{ fill: 'transparent' }} />
+                        <Bar dataKey="count" fill="var(--primary-color)" radius={[4, 4, 0, 0]} barSize={50} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
                 </div>
-                <div className="card" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                  <Calendar size={40} color="var(--warning)" />
-                  <h1 style={{ fontSize: '2.5rem', margin: '10px 0' }}>{stats.totalAppointments}</h1>
-                  <p style={{ margin: 0, fontWeight: 500 }}>Appointments</p>
-                </div>
-                <div className="card" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                  <Clock size={40} color="var(--error)" />
-                  <h1 style={{ fontSize: '2.5rem', margin: '10px 0' }}>{stats.pendingAppointments}</h1>
-                  <p style={{ margin: 0, fontWeight: 500 }}>Pending Reqs</p>
-                </div>
-              </div>
+              </>
             )}
 
             {activeTab === 'users' && (
@@ -156,8 +223,13 @@ const AdminDashboard = () => {
                   {medicalRecordsInfo.length === 0 ? <p>No medical records found.</p> : medicalRecordsInfo.map(record => (
                     <div key={record.id} style={{ padding: '20px', border: '1px solid var(--border-color)', borderRadius: '8px', marginBottom: '16px' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px' }}>
-                        <div style={{ fontWeight: 600 }}>Patient: {record.patient_name} <span style={{color: 'var(--text-muted)'}}>→</span> Doctor: {record.doctor_name}</div>
-                        <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>{new Date(record.created_at).toLocaleDateString()}</div>
+                        <div>
+                          <div style={{ fontWeight: 600 }}>Patient: {record.patient_name} <span style={{color: 'var(--text-muted)'}}>→</span> Doctor: {record.doctor_name}</div>
+                          <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>{new Date(record.created_at).toLocaleDateString()}</div>
+                        </div>
+                        <button className="btn btn-secondary" onClick={() => downloadPrescription(record)} style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 12px' }}>
+                          <Download size={14} /> Download PDF
+                        </button>
                       </div>
                       <div style={{ marginBottom: '8px' }}><strong>Diagnosis:</strong> {record.diagnosis}</div>
                       <div style={{ marginBottom: '8px' }}><strong>Prescription:</strong> {record.prescription || 'N/A'}</div>
